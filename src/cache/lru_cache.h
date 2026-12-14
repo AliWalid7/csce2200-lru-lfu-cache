@@ -29,5 +29,6 @@ public:
     size_t size() const { return order_.size(); }
     size_t capacity() const { return capacity_; }
     bool validate() const;
+    const DoublyLinkedList &order() const { return order_; }
     void clear() override;
 };

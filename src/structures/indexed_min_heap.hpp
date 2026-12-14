@@ -1,3 +1,6 @@
+#ifndef INDEXED_MIN_HEAP_HPP
+#define INDEXED_MIN_HEAP_HPP
+
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
@@ -127,6 +130,15 @@ public:
         return data_[*index].expiry;
     }
 
+    // Read-only view of the heap array, for visualisation and tests.
+    // Index 0 is the root; children of i are 2i+1 and 2i+2.
+    const Entry &at(size_t i) const
+    {
+        if (i >= size_)
+            throw std::out_of_range("ExpiryHeap::at index out of range");
+        return data_[i];
+    }
+
     const Entry &peek() const
     {
         if (empty())
@@ -168,8 +180,13 @@ public:
     }
 
     // Remove a key. Returns false if it was not there.
-    bool remove(const string &key)
+    bool remove(const string &keyArg)
     {
+        // Copy first: callers may pass a reference into this heap's own
+        // storage (e.g. remove(peek().key)). swapEntries() below would
+        // overwrite that slot and the later pos_.remove() would then target
+        // the wrong key and corrupt the index map.
+        const string key = keyArg;
         size_t *index = pos_.find(key);
         if (index == 0)
             return false;
@@ -206,3 +223,5 @@ public:
         return true;
     }
 };
+
+#endif

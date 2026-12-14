@@ -17,7 +17,8 @@ src/
 tests/          Component, policy-parity, heap, storage, and integration tests
 docs/
   DESIGN.md     Milestone 2 architecture, algorithms, and trade-offs
-benchmarks/     Reserved for performance experiments
+benchmarks/     Workload benchmark (LRU vs LFU)
+frontend/       Browser UI and its Python adapter (see docs/frontend.md)
 data/           Reserved for application data and results
 ```
 
@@ -43,6 +44,8 @@ make run      # build and start the CLI application
 make asan     # compile and run tests with AddressSanitizer/UBSan
 make benchmark # compare LRU/LFU under sequential, random, Zipf-like, and scan workloads
 make clean    # remove generated binaries
+make web      # browser UI on http://127.0.0.1:8080 (see docs/frontend.md); make web-demo for a manual clock
+make test-web # UI adapter <-> real engine integration tests
 ```
 
 The project uses `g++` and C++11 by default. Override `CXX` or `FLAGS` on the make command line if your environment requires a different compiler or flags.

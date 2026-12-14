@@ -32,6 +32,8 @@ all:
 	$(CXX) $(FLAGS) -o bin/test_doubly_linked_list tests/test_doubly_linked_list.cpp
 	$(CXX) $(FLAGS) -o bin/test_min_heap tests/test_min_heap.cpp
 	$(CXX) $(FLAGS) -o bin/test_lru_cache tests/test_lru_cache.cpp $(LRU)
+	$(CXX) $(FLAGS) -o bin/test_lru_audit tests/test_lru_audit.cpp $(LRU)
+	$(CXX) $(FLAGS) -o bin/test_expiry_audit tests/test_expiry_audit.cpp $(LRU) $(MANAGER) $(STORE)
 	$(CXX) $(FLAGS) -o bin/test_lfu_cache tests/test_lfu_cache.cpp
 	$(CXX) $(FLAGS) -o bin/test_backing_store tests/test_backing_store.cpp $(STORE)
 	$(CXX) $(FLAGS) -o bin/test_policy_parity tests/test_policy_parity.cpp $(LRU) $(MANAGER) $(STORE)
@@ -44,6 +46,8 @@ test: all
 	./bin/test_doubly_linked_list
 	./bin/test_min_heap
 	./bin/test_lru_cache
+	./bin/test_lru_audit
+	./bin/test_expiry_audit
 	./bin/test_lfu_cache
 	./bin/test_backing_store
 	./bin/test_policy_parity
@@ -69,6 +73,8 @@ asan:
 	$(CXX) $(FLAGS) $(ASAN) -o bin/test_doubly_linked_list tests/test_doubly_linked_list.cpp
 	$(CXX) $(FLAGS) $(ASAN) -o bin/test_min_heap tests/test_min_heap.cpp
 	$(CXX) $(FLAGS) $(ASAN) -o bin/test_lru_cache tests/test_lru_cache.cpp $(LRU)
+	$(CXX) $(FLAGS) $(ASAN) -o bin/test_lru_audit tests/test_lru_audit.cpp $(LRU)
+	$(CXX) $(FLAGS) $(ASAN) -o bin/test_expiry_audit tests/test_expiry_audit.cpp $(LRU) $(MANAGER) $(STORE)
 	$(CXX) $(FLAGS) $(ASAN) -o bin/test_lfu_cache tests/test_lfu_cache.cpp
 	$(CXX) $(FLAGS) $(ASAN) -o bin/test_backing_store tests/test_backing_store.cpp $(STORE)
 	$(CXX) $(FLAGS) $(ASAN) -o bin/test_policy_parity tests/test_policy_parity.cpp $(LRU) $(MANAGER) $(STORE)
@@ -79,13 +85,33 @@ asan:
 	./bin/test_doubly_linked_list
 	./bin/test_min_heap
 	./bin/test_lru_cache
+	./bin/test_lru_audit
+	./bin/test_expiry_audit
 	./bin/test_lfu_cache
 	./bin/test_backing_store
 	./bin/test_policy_parity
 	./bin/test_integration
 
+# --- browser UI (owner: Youanes). See docs/frontend.md ---------------------
+web-bridge:
+	mkdir -p bin
+	$(CXX) $(FLAGS) -o bin/web_bridge src/app/web_bridge.cpp src/app/cli.cpp $(LRU) $(MANAGER) $(STORE)
+
+# Opens http://127.0.0.1:8080 ; real clock. Override: make web PORT=9000 CAP=16
+PORT ?= 8080
+CAP  ?= 8
+web: web-bridge
+	python3 frontend/server.py --port $(PORT) --capacity $(CAP)
+
+# Same, with a manual clock so TTL expiry can be shown instantly (ADVANCE button).
+web-demo: web-bridge
+	python3 frontend/server.py --port $(PORT) --capacity $(CAP) --fake-clock
+
+test-web: web-bridge
+	python3 -m unittest discover -s tests -p "test_web_*.py" -v
+
 clean:
 	rm -rf bin
 
 # Tells make these are command names, not files to build.
-.PHONY: all test benchmark run asan clean
+.PHONY: all test benchmark run asan clean web-bridge web web-demo test-web

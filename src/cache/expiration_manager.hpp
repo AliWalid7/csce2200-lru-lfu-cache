@@ -50,4 +50,5 @@ public:
         return n;
     }
     bool validate() const { return heap_.validate(); }
+    const ExpiryHeap &heap() const { return heap_; }
 };
