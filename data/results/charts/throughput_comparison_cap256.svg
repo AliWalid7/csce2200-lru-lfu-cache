@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="452" viewBox="0 0 800 452">
+<style>text{font-family:Arial,sans-serif}.t{font-size:17px;font-weight:700;fill:#111827}.s{font-size:12px;fill:#6b7280}.p{font-size:13px;font-weight:600;fill:#1f2937}.a{font-size:11px;fill:#4b5563}.v{font-size:10.5px;font-weight:600;fill:#1f2937}</style>
+<rect width="800" height="452" fill="#ffffff"/>
+<text x="24" y="30" class="t">Throughput by Workload (Capacity = 256)</text>
+<text x="24" y="48" class="s">Mean operations per second (in-memory policy benchmark)</text>
+<rect x="630" y="22" width="12" height="12" rx="2" fill="#2563eb"/>
+<text x="648" y="32" class="p">LRU</text>
+<rect x="700" y="22" width="12" height="12" rx="2" fill="#d97706"/>
+<text x="718" y="32" class="p">LFU</text>
+<line x1="235.0" y1="70" x2="235.0" y2="424" stroke="#e5e7eb"/>
+<text x="235.0" y="442" text-anchor="middle" class="a">0.00M</text>
+<line x1="357.5" y1="70" x2="357.5" y2="424" stroke="#e5e7eb"/>
+<text x="357.5" y="442" text-anchor="middle" class="a">17.35M</text>
+<line x1="480.0" y1="70" x2="480.0" y2="424" stroke="#e5e7eb"/>
+<text x="480.0" y="442" text-anchor="middle" class="a">34.70M</text>
+<line x1="602.5" y1="70" x2="602.5" y2="424" stroke="#e5e7eb"/>
+<text x="602.5" y="442" text-anchor="middle" class="a">52.05M</text>
+<line x1="725.0" y1="70" x2="725.0" y2="424" stroke="#e5e7eb"/>
+<text x="725.0" y="442" text-anchor="middle" class="a">69.40M</text>
+<text x="225" y="100" text-anchor="end" class="a">Sequential Loop (512 keys)</text>
+<rect x="235" y="79" width="138.2" height="14" rx="2" fill="#2563eb"/>
+<text x="379.2" y="90" class="v">19.57M</text>
+<rect x="235" y="97" width="114.6" height="14" rx="2" fill="#d97706"/>
+<text x="355.6" y="108" class="v">16.23M</text>
+<text x="225" y="150" text-anchor="end" class="a">Uniform Random (4096 keys)</text>
+<rect x="235" y="129" width="97.0" height="14" rx="2" fill="#2563eb"/>
+<text x="338.0" y="140" class="v">13.74M</text>
+<rect x="235" y="147" width="88.9" height="14" rx="2" fill="#d97706"/>
+<text x="329.9" y="158" class="v">12.59M</text>
+<text x="225" y="200" text-anchor="end" class="a">Zipf-like Skewed (4096 keys)</text>
+<rect x="235" y="179" width="92.1" height="14" rx="2" fill="#2563eb"/>
+<text x="333.1" y="190" class="v">13.04M</text>
+<rect x="235" y="197" width="85.4" height="14" rx="2" fill="#d97706"/>
+<text x="326.4" y="208" class="v">12.10M</text>
+<text x="225" y="250" text-anchor="end" class="a">Mixed Hot (75%) + Scan (25%)</text>
+<rect x="235" y="229" width="160.5" height="14" rx="2" fill="#2563eb"/>
+<text x="401.5" y="240" class="v">22.73M</text>
+<rect x="235" y="247" width="113.6" height="14" rx="2" fill="#d97706"/>
+<text x="354.6" y="258" class="v">16.09M</text>
+<text x="225" y="300" text-anchor="end" class="a">Mixed Phase Shift (256 -&gt; 256)</text>
+<rect x="235" y="279" width="426.1" height="14" rx="2" fill="#2563eb"/>
+<text x="667.1" y="290" class="v">60.35M</text>
+<rect x="235" y="297" width="121.5" height="14" rx="2" fill="#d97706"/>
+<text x="362.5" y="308" class="v">17.21M</text>
+<text x="225" y="350" text-anchor="end" class="a">Mixed Read/Write/Del (70/20/10%)</text>
+<rect x="235" y="329" width="105.4" height="14" rx="2" fill="#2563eb"/>
+<text x="346.4" y="340" class="v">14.93M</text>
+<rect x="235" y="347" width="94.0" height="14" rx="2" fill="#d97706"/>
+<text x="335.0" y="358" class="v">13.32M</text>
+<text x="225" y="400" text-anchor="end" class="a">Scan Resistance (32 hot + 5000 scan)</text>
+<rect x="235" y="379" width="127.7" height="14" rx="2" fill="#2563eb"/>
+<text x="368.7" y="390" class="v">18.09M</text>
+<rect x="235" y="397" width="108.0" height="14" rx="2" fill="#d97706"/>
+<text x="349.0" y="408" class="v">15.29M</text>
+</svg>

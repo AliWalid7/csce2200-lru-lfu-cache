@@ -11,6 +11,8 @@
 
 CXX   = g++
 FLAGS = -std=c++11 -Wall -Wextra -g -Isrc/structures
+# Benchmark only: optimize the measured cache operations; keep test builds debuggable.
+BENCH_FLAGS = $(FLAGS) -O2
 ASAN  = -fsanitize=address,undefined
 
 # Sources that more than one test needs.
@@ -55,7 +57,7 @@ test: all
 
 benchmark:
 	mkdir -p bin data/results
-	$(CXX) $(FLAGS) -o bin/benchmark benchmarks/benchmark.cpp $(LRU)
+	$(CXX) $(BENCH_FLAGS) -o bin/benchmark benchmarks/benchmark.cpp $(LRU)
 	./bin/benchmark
 
 run:

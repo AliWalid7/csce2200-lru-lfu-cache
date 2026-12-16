@@ -42,7 +42,8 @@ make          # compile all test executables
 make test     # compile and run the full test suite
 make run      # build and start the CLI application
 make asan     # compile and run tests with AddressSanitizer/UBSan
-make benchmark # compare LRU/LFU under sequential, random, Zipf-like, and scan workloads
+make benchmark # compare LRU/LFU under seven workloads and four capacities
+python3 benchmarks/generate_charts.py # generate SVG charts and the experimental report
 make clean    # remove generated binaries
 make web      # browser UI on http://127.0.0.1:8080 (see docs/frontend.md); make web-demo for a manual clock
 make test-web # UI adapter <-> real engine integration tests
@@ -54,7 +55,7 @@ The integration tests use a fake clock so TTL behavior is deterministic and does
 
 ## 5. Workload benchmark
 
-Run `make benchmark` to compare LRU and LFU using deterministic sequential, random, and Zipf-like access patterns, plus a scan-resistance experiment. The benchmark reports hit rate, elapsed time, and operations per second, and writes results to `data/results/workload_results.csv`. It benchmarks the in-memory cache policies directly; it does not measure backing-store disk latency. The Zipf-like workload is an approximation rather than an exact Zipf distribution. Regenerate results on the machine used for evaluation.
+Run `make benchmark` to compare LRU and LFU across four capacities (64, 256, 1024, and 4096) using sequential, random, Zipf-like, mixed hot/scan, phase-shift, mixed read/write/delete, and scan-resistance workloads. The benchmark uses paired deterministic operation traces, five repetitions, and reports hit rate, elapsed time, throughput, evictions, and sample standard deviations. The optimized benchmark build uses `-O2`; raw results are written to `data/results/workload_results.csv` and aggregated results to `data/results/benchmark_summary.csv`. Run `python3 benchmarks/generate_charts.py` to generate three SVG charts and `docs/experimental_results.md`. The benchmark measures the in-memory cache policies directly; it does not measure backing-store disk latency. The Zipf-like workload is an approximation rather than an exact Zipf distribution. Regenerate results on the machine used for evaluation.
 
 ## 5. Milestone 2 scope and verification
 

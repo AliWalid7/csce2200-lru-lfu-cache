@@ -10,36 +10,14 @@
 #include <string>
 
 /*
- * Least Frequently Used (LFU) cache with an LRU tie-breaker.
+ * Least Frequently Used (LFU) cache with LRU tie-breaking.
  *
- * Current repository interface:
- *   - keys are std::string
- *   - values are std::string
- *   - DoublyLinkedList stores key/value pairs
- *
- * Design:
- *   - The frequency buckets form a doubly linked list sorted by frequency.
- *   - Each frequency bucket owns a DoublyLinkedList of entries with that
- *     frequency. The list head is most-recently used; its tail is least-recently
- *     used.
- *   - The hash table maps each key directly to its entry node and frequency
- *     bucket, avoiding a scan through the buckets.
- *   - The first frequency bucket is always the minimum-frequency bucket.
- *   - Within a frequency bucket, the head is most recently used and the tail
- *     is least recently used, so ties are resolved using LRU.
- *
- * Policy decisions:
- *   - A newly inserted key starts at frequency 1.
- *   - A successful get increments frequency.
- *   - Updating an existing key through put also counts as an access and
- *     increments frequency.
- *   - A put for a new key into a full cache evicts before inserting.
- *   - A zero-capacity cache ignores put calls.
- *   - A missing get returns false and leaves the output value unchanged.
- *
- * Expected time for get/put/remove: O(1), assuming expected O(1) hash-table
- * operations. Hash collisions can make an individual operation O(n) in the
- * worst case. Insertion into the hash table may occasionally resize it.
+ * Structure:
+ *   - Frequency buckets form a doubly linked list sorted in ascending order.
+ *   - Each bucket owns a DoublyLinkedList (head = MRU, tail = LRU).
+ *   - HashTable<EntryLocation> maps each key directly to its list node and
+ *     owning bucket for expected O(1) get, put, and remove.
+ *   - firstBucket_ always points to the lowest-frequency non-empty bucket.
  */
 
 class LFUCache : public ICache
@@ -55,15 +33,11 @@ private:
         explicit FrequencyBucket(std::size_t f)
             : frequency(f), prev(nullptr), next(nullptr), entries() {}
 
-
         ~FrequencyBucket() = default;
 
         FrequencyBucket(const FrequencyBucket &) = delete;
         FrequencyBucket &operator=(const FrequencyBucket &) = delete;
     };
-
-    // The hash table stores this small locator for every cached key.
-    // Both pointers refer to objects owned by this LFUCache.
 
     struct EntryLocation
     {
@@ -81,9 +55,6 @@ private:
     FrequencyBucket *firstBucket_;
     std::size_t minFrequency_;
 
-    // Make the bucket the new first bucket. This is used for frequency 1,
-    // which is always smaller than every frequency already in the cache.
-
     FrequencyBucket *createFirstBucket(std::size_t frequency)
     {
         FrequencyBucket *bucket = new FrequencyBucket(frequency);
@@ -97,8 +68,6 @@ private:
         return bucket;
     }
 
-    // Insert a new frequency bucket immediately after a known bucket.
-
     FrequencyBucket *createBucketAfter(FrequencyBucket *previous, std::size_t frequency)
     {
         FrequencyBucket *bucket = new FrequencyBucket(frequency);
@@ -111,9 +80,6 @@ private:
         previous->next = bucket;
         return bucket;
     }
-
-    // Unlink and delete an empty bucket. Entry lists are required to be empty
-    // before this function is called.
 
     void deleteEmptyBucket(FrequencyBucket *bucket)
     {
@@ -132,16 +98,15 @@ private:
         updateMinimumFrequency();
     }
 
-    // Keep minFrequency_ in sync with the first bucket.
-
     void updateMinimumFrequency()
     {
         minFrequency_ = (firstBucket_ == nullptr) ? 0 : firstBucket_->frequency;
     }
 
-    // Promote one entry from frequency f to f+1
-
-    void promote(const std::string &key, EntryLocation *location)
+    // Moves an entry from frequency f to f+1.
+    // Safe to update *location in place because index_ is not structurally
+    // modified (no insert/remove/rehash) during promotion.
+    void promote(EntryLocation *location)
     {
         if (location == nullptr || location->entryNode == nullptr ||
             location->bucket == nullptr)
@@ -150,8 +115,6 @@ private:
         FrequencyBucket *oldBucket = location->bucket;
         DoublyLinkedList::Node *oldNode = location->entryNode;
 
-        // A size_t frequency cannot be incremented beyond its maximum value.
-
         if (oldBucket->frequency == std::numeric_limits<std::size_t>::max())
         {
             oldBucket->entries.moveToFront(oldNode);
@@ -159,44 +122,25 @@ private:
         }
 
         const std::size_t newFrequency = oldBucket->frequency + 1;
-        FrequencyBucket *newBucket = nullptr;
-        bool createdBucket = false;
+        FrequencyBucket *newBucket =
+            (oldBucket->next != nullptr && oldBucket->next->frequency == newFrequency)
+                ? oldBucket->next
+                : createBucketAfter(oldBucket, newFrequency);
 
-        if (oldBucket->next != nullptr &&
-            oldBucket->next->frequency == newFrequency)
-        {
-            newBucket = oldBucket->next;
-        }
-        else
-        {
-            newBucket = createBucketAfter(oldBucket, newFrequency);
-            createdBucket = true;
-        }
-
-        // Save the data before erasing the old list node.
-
+        // Copy before erasing oldNode so references remain valid.
         const std::string savedKey = oldNode->key;
         const std::string savedValue = oldNode->data;
 
         DoublyLinkedList::Node *newNode =
             newBucket->entries.pushFront(savedKey, savedValue);
 
-        // Update the index before destroying the old node. If it fails, roll back the new node.
-        if (!index_.update(key, EntryLocation(newNode, newBucket)))
-        {
-            newBucket->entries.erase(newNode);
-            if (createdBucket && newBucket->entries.empty())
-                deleteEmptyBucket(newBucket);
-            return;
-        }
+        location->entryNode = newNode;
+        location->bucket = newBucket;
 
         oldBucket->entries.erase(oldNode);
         if (oldBucket->entries.empty())
             deleteEmptyBucket(oldBucket);
     }
-
-    // Remove the least-recently-used entry from the minimum-frequency bucket.
-    // The tail is LRU because new/promoted entries are inserted at the head.
 
     bool evictLeastFrequentlyUsed(std::string *evictedKey)
     {
@@ -209,10 +153,12 @@ private:
             return false;
 
         const std::string victimKey = victim->key;
+        if (!index_.remove(victimKey))
+            return false;
+
         if (evictedKey != nullptr)
             *evictedKey = victimKey;
 
-        index_.remove(victimKey);
         bucket->entries.erase(victim);
         --size_;
 
@@ -240,25 +186,17 @@ public:
     LFUCache(const LFUCache &) = delete;
     LFUCache &operator=(const LFUCache &) = delete;
 
-    // Return true on a hit. A hit increments the entry's frequency and makes
-    // it the most-recently-used entry inside its new frequency bucket.
-    // On a miss, return false without changing value.
-
     bool get(const std::string &key, std::string &value) override
     {
         EntryLocation *location = index_.find(key);
-        if (location == nullptr || location->entryNode == nullptr)
+        if (location == nullptr || location->entryNode == nullptr ||
+            location->bucket == nullptr)
             return false;
 
         value = location->entryNode->data;
-        promote(key, location);
+        promote(location);
         return true;
     }
-
-
-    // Insert a new key at frequency 1. If the key already exists, overwrite
-    // its value and count the put as an access (frequency increases by one).
-    // If capacity is zero, the cache remains empty.
 
     void put(const std::string &key, const std::string &value,
              std::string *evictedKey = nullptr) override
@@ -272,23 +210,24 @@ public:
         EntryLocation *existing = index_.find(key);
         if (existing != nullptr)
         {
+            if (existing->entryNode == nullptr || existing->bucket == nullptr)
+                return;
+
             existing->entryNode->data = value;
-            promote(key, existing);
+            promote(existing);
             return;
         }
 
-        if (size_ == capacity_)
-            evictLeastFrequentlyUsed(evictedKey);
+        if (size_ == capacity_ && !evictLeastFrequentlyUsed(evictedKey))
+            return;
 
-        FrequencyBucket *bucket = nullptr;
-        if (firstBucket_ != nullptr && firstBucket_->frequency == 1)
-            bucket = firstBucket_;
-        else
-            bucket = createFirstBucket(1);
+        FrequencyBucket *bucket =
+            (firstBucket_ != nullptr && firstBucket_->frequency == 1)
+                ? firstBucket_
+                : createFirstBucket(1);
 
         DoublyLinkedList::Node *node = bucket->entries.pushFront(key, value);
 
-        // Roll back if the index refuses the new entry.
         if (!index_.insert(key, EntryLocation(node, bucket)))
         {
             bucket->entries.erase(node);
@@ -301,9 +240,6 @@ public:
         updateMinimumFrequency();
     }
 
-
-    // Remove an entry. Returns false when the key is absent.
-
     bool remove(const std::string &key) override
     {
         EntryLocation *location = index_.find(key);
@@ -311,10 +247,13 @@ public:
             location->bucket == nullptr)
             return false;
 
+        // Copy pointers before index_.remove frees the hash table node.
         FrequencyBucket *bucket = location->bucket;
         DoublyLinkedList::Node *node = location->entryNode;
 
-        index_.remove(key);
+        if (!index_.remove(key))
+            return false;
+
         bucket->entries.erase(node);
         --size_;
 
@@ -331,7 +270,6 @@ public:
 
     std::size_t size() const override { return size_; }
     std::size_t capacity() const override { return capacity_; }
-
     std::size_t minFrequency() const { return minFrequency_; }
 
     std::size_t frequencyOf(const std::string &key) const
@@ -341,8 +279,6 @@ public:
             return 0;
         return location->bucket->frequency;
     }
-
-    // Delete all entries and buckets.
 
     void clear() override
     {
@@ -361,10 +297,7 @@ public:
         minFrequency_ = 0;
     }
 
-    // Expensive consistency check for tests/debugging; not part of normal
-    // cache operations. It verifies bucket ordering, list ownership, index
-    // pointers, entry count, and minimum-frequency tracking.
-    
+    // Full structural consistency check used by tests and diagnostics.
     bool validate() const
     {
         if (size_ != index_.size() || size_ > capacity_)
@@ -388,7 +321,7 @@ public:
                 bucket->frequency <= previousFrequency || bucket->entries.empty())
                 return false;
 
-            std::size_t bucketCount = 0;
+            std::size_t bucketEntries = 0;
             DoublyLinkedList::Node *previousNode = nullptr;
 
             for (DoublyLinkedList::Node *node = bucket->entries.head();
@@ -403,14 +336,14 @@ public:
                     return false;
 
                 previousNode = node;
-                ++bucketCount;
+                ++bucketEntries;
             }
 
             if (previousNode != bucket->entries.tail() ||
-                bucketCount != bucket->entries.size())
+                bucketEntries != bucket->entries.size())
                 return false;
 
-            countedEntries += bucketCount;
+            countedEntries += bucketEntries;
             previousFrequency = bucket->frequency;
             previousBucket = bucket;
         }
@@ -420,3 +353,4 @@ public:
 };
 
 #endif
+
