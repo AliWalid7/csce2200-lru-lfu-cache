@@ -1,6 +1,7 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <cstdio>
 #include <iostream>
 #include <string>
@@ -96,22 +97,28 @@ static void testGetMissStoreOkAndEviction()
     assert(mgr.set("k1", "v1", 50) == storage::Status::Ok);
     assert(mgr.set("k2", "v2", 60) == storage::Status::Ok);
 
-    assert(mgr.set("k3", "v3", 70) == storage::Status::Ok);
+    string evictedKey = "stale";
+    assert(mgr.set("k3", "v3", 70, &evictedKey) == storage::Status::Ok);
+    assert(evictedKey == "k1");
     assert(!mgr.policy()->contains("k1"));
-    assert(!expiry.contains("k1"));
+    assert(expiry.contains("k1"));
     assert(store.contains("k1"));
     assert(mgr.stats().evictions == 1);
 
     string out;
-    assert(mgr.get("k1", out) == storage::Status::Ok);
+    assert(mgr.get("k1", out, &evictedKey) == storage::Status::Ok);
     assert(out == "v1");
+    assert(evictedKey == "k2");
     assert(mgr.policy()->contains("k1"));
     assert(expiry.contains("k1"));
     assert(expiry.expiryOf("k1") == 150);
     assert(!mgr.policy()->contains("k2"));
-    assert(!expiry.contains("k2"));
+    assert(expiry.contains("k2"));
     assert(mgr.stats().misses == 1);
     assert(mgr.stats().evictions == 2);
+
+    assert(mgr.get("k1", out, &evictedKey) == storage::Status::Ok);
+    assert(evictedKey.empty());
 
     store.close();
     cleanupFile();
@@ -257,7 +264,7 @@ static void testSwitchPolicy()
     assert(expiry.size() == 1);
 
     mgr.switchPolicy(new LRUCache(2));
-    assert(expiry.size() == 0);
+    assert(expiry.size() == 1);
     assert(mgr.policy()->size() == 0);
     assert(store.contains("k1"));
     assert(store.contains("k2"));
@@ -273,6 +280,13 @@ static void testSwitchPolicy()
     assert(out == "v2");
     assert(mgr.policy()->contains("k2"));
     assert(!expiry.contains("k2"));
+
+    clock.advance(50);
+    assert(mgr.sweep() == 1);
+    assert(!store.contains("k1"));
+    assert(!expiry.contains("k1"));
+    assert(mgr.get("k1", out) == storage::Status::NotFound);
+    assert(mgr.stats().expirations == 1);
 
     store.close();
     cleanupFile();
@@ -327,6 +341,46 @@ static void testSharedRecordCodec()
     cout << "[PASS] testSharedRecordCodec" << endl;
 }
 
+static void testDeleteStoreFailurePreservesManagerState()
+{
+    cleanupFile();
+    storage::BackingStore store;
+    assert(store.open(TEST_DB) == storage::Status::Ok);
+    ExpirationManager expiry;
+    FakeClock clock(100);
+    CacheManager mgr(new LRUCache(2), store, expiry, clock);
+
+    assert(mgr.set("k1", "v1", 50) == storage::Status::Ok);
+    store.close();
+    assert(mgr.del("k1") == storage::Status::ErrNotOpen);
+    assert(mgr.policy()->contains("k1"));
+    assert(expiry.contains("k1"));
+
+    string out;
+    assert(mgr.get("k1", out) == storage::Status::Ok);
+    assert(out == "v1");
+    cleanupFile();
+    cout << "[PASS] testDeleteStoreFailurePreservesManagerState" << endl;
+}
+
+static void testTtlOverflowRejected()
+{
+    cleanupFile();
+    storage::BackingStore store;
+    assert(store.open(TEST_DB) == storage::Status::Ok);
+    ExpirationManager expiry;
+    FakeClock clock(numeric_limits<uint64_t>::max() - 5);
+    CacheManager mgr(new LRUCache(2), store, expiry, clock);
+
+    assert(mgr.set("overflow", "value", 10) == storage::Status::ErrInvalidArg);
+    assert(!store.contains("overflow"));
+    assert(!mgr.policy()->contains("overflow"));
+    assert(!expiry.contains("overflow"));
+    store.close();
+    cleanupFile();
+    cout << "[PASS] testTtlOverflowRejected" << endl;
+}
+
 int main()
 {
     testSetAndGetHit();
@@ -339,6 +393,8 @@ int main()
     testSweep();
     testSwitchPolicy();
     testSharedRecordCodec();
+    testDeleteStoreFailurePreservesManagerState();
+    testTtlOverflowRejected();
 
     cout << "All integration tests passed!" << endl;
     return 0;

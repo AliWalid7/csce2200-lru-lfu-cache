@@ -11,7 +11,9 @@ build/
 data/*.bin
 
 # Editors / OS
-.vscode/
+.vscode/*
+!.vscode/settings.json
+!.vscode/c_cpp_properties.json
 .idea/
 *.swp
 .DS_Store
