@@ -4,6 +4,8 @@
 #   make test    build the tests and run them
 #   make run     build and start the program
 #   make asan    build the tests with the memory checker on and run them
+#   make build   compile every program, run nothing
+#   make ui      build and open the browser interface
 #   make clean   delete everything that was built
 #
 # Every line below is just the command you would type yourself.
@@ -20,11 +22,8 @@ STORE   = src/storage/backing_store.cpp
 LRU     = src/cache/lru_cache.cpp
 MANAGER = src/cache/cache_manager.cpp
 
-# These two tests are not here because they do not compile: both include a
-# header that is no longer in the repo.
-#   test_min_heap   MinHeap.hpp was replaced by indexed_min_heap.hpp
-#   test_avl_tree   avl_tree.hpp was never added
-# Delete the tests or point them at the new files, then add them back here.
+# test_avl_tree is not built here: it includes avl_tree.hpp, which was never
+# added to the repo. Delete the test or add the header, then list it below.
 
 all:
 	mkdir -p bin
@@ -112,8 +111,21 @@ web-demo: web-bridge
 test-web: web-bridge
 	python3 -m unittest discover -s tests -p "test_web_*.py" -v
 
+# --- friendlier front doors (owner: Ali) -----------------------------------
+
+# Compile every program without running any of them: the tests, the command
+# line program and the web bridge. Use it to check the whole project still
+# builds after a change.
+build: all web-bridge
+	$(CXX) $(FLAGS) -o bin/cache src/app/main.cpp src/app/cli.cpp $(LRU) $(MANAGER) $(STORE)
+	@echo "Built bin/cache (command line), bin/web_bridge (browser UI), and the tests."
+
+# Start the browser interface. Does the same as 'web'; this is the name the
+# README and docs/frontend.md tell people to use.
+ui: web
+
 clean:
 	rm -rf bin
 
 # Tells make these are command names, not files to build.
-.PHONY: all test benchmark run asan clean web-bridge web web-demo test-web
+.PHONY: all test benchmark run asan clean web-bridge web web-demo test-web build ui
