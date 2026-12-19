@@ -120,26 +120,30 @@ static void testTtlLifecycleThroughManager() {
     CHECK(r.exp.validate());
 }
 
-static void testEvictionCancelsExpiryEntry() {
+static void testEvictionPreservesExpiryEntry() {
     Rig r(new LRUCache(2), "audit_evict.db"); string v;
     r.mgr->set("a", "1", 100); r.mgr->set("b", "2", 100); r.mgr->set("c", "3", 100);   // evicts a
-    CHECK(!r.exp.contains("a") && r.exp.contains("b") && r.exp.contains("c") && r.exp.size() == 2);
+    CHECK(!r.mgr->policy()->contains("a"));
+    CHECK(r.exp.contains("a") && r.exp.contains("b") && r.exp.contains("c") && r.exp.size() == 3);
     r.clock.advance(100);
-    CHECK(r.mgr->get("a", v) == storage::Status::NotFound);    // store copy still enforces its TTL
+    CHECK(r.mgr->sweep() == 3);
+    CHECK(!r.store.contains("a") && !r.store.contains("b") && !r.store.contains("c"));
+    CHECK(r.exp.size() == 0);
     CHECK(r.exp.validate());
 }
 
-static void testPolicySwitchDropsExpiryButStoreStillEnforcesTtl() {
+static void testPolicySwitchPreservesExpiryForSweep() {
     Rig r(new LRUCache(4), "audit_switch.db"); string v;
     r.mgr->set("a", "1", 10);
     r.mgr->switchPolicy(new LFUCache(4));
-    CHECK(r.exp.size() == 0);                                  // documented: switchPolicy clears the heap
-    CHECK(r.mgr->get("a", v) == storage::Status::Ok && v == "1");   // refilled from store
-    CHECK(r.exp.contains("a") && r.exp.expiryOf("a") == 1010);       // TTL re-armed from the stored record
+    CHECK(r.exp.size() == 1 && r.exp.expiryOf("a") == 1010);
+    CHECK(r.mgr->get("a", v) == storage::Status::Ok && v == "1");
+    CHECK(r.exp.contains("a") && r.exp.expiryOf("a") == 1010);
     r.clock.advance(10); CHECK(r.mgr->sweep() == 1);
     CHECK(r.mgr->get("a", v) == storage::Status::NotFound);
     r.mgr->set("b", "1", 10); r.mgr->switchPolicy(new LRUCache(4)); r.clock.advance(20);
-    CHECK(r.mgr->get("b", v) == storage::Status::NotFound);          // expired while heap was empty: lazy path
+    CHECK(r.mgr->sweep() == 1 && !r.store.contains("b"));
+    CHECK(r.mgr->get("b", v) == storage::Status::NotFound);
     CHECK(r.exp.validate());
 }
 
@@ -150,8 +154,8 @@ int main() {
     testSweepOrderAndClear();
     testRandomisedAgainstModel();
     testTtlLifecycleThroughManager();
-    testEvictionCancelsExpiryEntry();
-    testPolicySwitchDropsExpiryButStoreStillEnforcesTtl();
+    testEvictionPreservesExpiryEntry();
+    testPolicySwitchPreservesExpiryForSweep();
     printf("test_expiry_audit: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

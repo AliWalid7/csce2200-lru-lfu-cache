@@ -1,5 +1,6 @@
 #include "cache_manager.hpp"
 #include "../storage/record_codec.hpp"
+#include <limits>
 
 using namespace std;
 
@@ -10,7 +11,9 @@ CacheManager::~CacheManager(){
     delete cache_;
 }
 
-storage::Status CacheManager::get(const string &key, string &out){
+storage::Status CacheManager::get(const string &key, string &out, string *evictedKey){
+    if (evictedKey)
+        evictedKey->clear();
     uint64_t now = clock_.now();
 
     string cachedValue;
@@ -46,12 +49,11 @@ storage::Status CacheManager::get(const string &key, string &out){
         }
 
         if (cache_){
-            string evictedKey;
-            cache_->put(key, decodedValue, &evictedKey);
-            if (!evictedKey.empty()){
-                expiry_.cancel(evictedKey);
+            string localEvictedKey;
+            string *reportedEviction = evictedKey ? evictedKey : &localEvictedKey;
+            cache_->put(key, decodedValue, reportedEviction);
+            if (!reportedEviction->empty())
                 ++stats_.evictions;
-            }
         }
 
         if (expiryTime != 0)
@@ -71,21 +73,30 @@ storage::Status CacheManager::get(const string &key, string &out){
     return st;
 }
 
-storage::Status CacheManager::set(const string &key, const string &value, uint64_t ttl){
+storage::Status CacheManager::set(const string &key, const string &value, uint64_t ttl,
+                                  string *evictedKey){
+    if (evictedKey)
+        evictedKey->clear();
+
     bool hasExpiry = (ttl > 0);
-    uint64_t expiryTime = hasExpiry ? (clock_.now() + ttl) : 0;
+    uint64_t expiryTime = 0;
+    if (hasExpiry){
+        const uint64_t now = clock_.now();
+        if (ttl > numeric_limits<uint64_t>::max() - now)
+            return storage::Status::ErrInvalidArg;
+        expiryTime = now + ttl;
+    }
 
     string encoded = storage::encodeValue(expiryTime, value);
     storage::Status st = store_.put(key, encoded);
     if (st != storage::Status::Ok)
         return st;
     if (cache_){
-        string evictedKey;
-        cache_->put(key, value, &evictedKey);
-        if (!evictedKey.empty()){
-            expiry_.cancel(evictedKey);
+        string localEvictedKey;
+        string *reportedEviction = evictedKey ? evictedKey : &localEvictedKey;
+        cache_->put(key, value, reportedEviction);
+        if (!reportedEviction->empty())
             ++stats_.evictions;
-        }
     }
 
     if (hasExpiry)
@@ -98,9 +109,11 @@ storage::Status CacheManager::set(const string &key, const string &value, uint64
 
 storage::Status CacheManager::del(const string &key){
     storage::Status st = store_.remove(key);
-    if (cache_)
-        cache_->remove(key);
-    expiry_.cancel(key);
+    if (st == storage::Status::Ok || st == storage::Status::NotFound){
+        if (cache_)
+            cache_->remove(key);
+        expiry_.cancel(key);
+    }
     return st;
 }
 
@@ -118,7 +131,6 @@ void CacheManager::onExpired(const string &key){
 void CacheManager::switchPolicy(ICache *newCache){
     if (!newCache || newCache == cache_)
         return;
-    expiry_.clear();
     delete cache_;
     cache_ = newCache;
 }

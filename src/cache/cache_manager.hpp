@@ -51,8 +51,9 @@ public:
     CacheManager(const CacheManager &) = delete;
     CacheManager &operator=(const CacheManager &) = delete;
 
-    storage::Status get(const string &key, string &out);
-    storage::Status set(const string &key, const string &value, uint64_t ttl = 0);
+    storage::Status get(const string &key, string &out, string *evictedKey = nullptr);
+    storage::Status set(const string &key, const string &value, uint64_t ttl = 0,
+                        string *evictedKey = nullptr);
     storage::Status del(const string &key);
 
     size_t sweep();
