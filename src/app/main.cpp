@@ -60,19 +60,19 @@ static bool execute(const Command &command, CacheManager &manager, storage::Back
     {
     case CommandType::Set:
     {
-        // The manager handles eviction inside set() and only counts it, it does
-        // not say which key went. So we watch the counter to find out that one
-        // happened. Once set() reports the key, pass it here instead.
-        const uint64_t evictionsBefore = manager.stats().evictions;
+        // If the cache is full, set() has to throw a key out to make room. It
+        // writes that key here. It stays empty when nothing was evicted.
+        string evictedKey;
 
-        status = manager.set(command.key, command.value, command.hasTtl ? command.ttl : 0);
+        status = manager.set(command.key, command.value,
+                             command.hasTtl ? command.ttl : 0, &evictedKey);
         if (status != storage::Status::Ok)
         {
             printError(storage::statusName(status));
             break;
         }
-        if (manager.stats().evictions > evictionsBefore)
-            printEvicted("(unknown)");
+        if (!evictedKey.empty())
+            printEvicted(evictedKey);
         printOk();
         break;
     }
@@ -83,9 +83,15 @@ static bool execute(const Command &command, CacheManager &manager, storage::Back
         // store, so the hit counter is what tells the two apart.
         const uint64_t hitsBefore = manager.stats().hits;
 
-        status = manager.get(command.key, value);
+        // A miss loads the value back from the store into the cache, and that
+        // can push another key out, so get() reports an eviction too.
+        string evictedKey;
+
+        status = manager.get(command.key, value, &evictedKey);
         if (status == storage::Status::Ok)
         {
+            if (!evictedKey.empty())
+                printEvicted(evictedKey);
             if (manager.stats().hits > hitsBefore)
                 printHit(value);
             else
